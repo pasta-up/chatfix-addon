@@ -3,7 +3,7 @@ local _, ns = ...
 local DELAYS = { 0, 5, 10, 15 }
 local ROW_HEIGHT = 34
 local NAME_X, CHECK_X, DELAY_X, TAB_X = 0, 240, 340, 440
-local NAME_WIDTH, DELAY_WIDTH, TAB_WIDTH = 230, 80, 150
+local NAME_WIDTH, DELAY_WIDTH, TAB_WIDTH = 230, 80, 170
 
 local panel = CreateFrame("Frame")
 panel:Hide()
@@ -23,10 +23,10 @@ local function CreateHeader(text, x)
 	header:SetPoint("TOPLEFT", 10 + x, -80)
 	header:SetText(text)
 end
-CreateHeader("Community", NAME_X)
+CreateHeader("Channel", NAME_X)
 CreateHeader("Auto-Reload", CHECK_X)
 CreateHeader("Delay (sec)", DELAY_X)
-CreateHeader("Chat Tab", TAB_X)
+CreateHeader("Chat Tabs", TAB_X)
 
 local scroll = CreateFrame("ScrollFrame", nil, panel, "ScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -100)
@@ -40,27 +40,27 @@ local status = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
 status:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, -10)
 
 local function GenerateDelayMenu(dropdown, root)
-	local clubId = dropdown:GetParent().clubId
+	local key = dropdown:GetParent().channelKey
 	for _, delay in ipairs(DELAYS) do
 		root:CreateRadio(tostring(delay),
-			function(value) return ns.Get(clubId, "delay") == value end,
-			function(value) ns.Set(clubId, "delay", value) end,
+			function(value) return ns.Get(key, "delay") == value end,
+			function(value) ns.Set(key, "delay", value) end,
 			delay)
 	end
 end
 
 local function GenerateTabMenu(dropdown, root)
-	local clubId = dropdown:GetParent().clubId
+	local key = dropdown:GetParent().channelKey
 	for _, tab in ipairs(ns.GetTabs()) do
-		root:CreateRadio(tab.name,
-			function(value) return ns.GetTargetTab(clubId) == value.index end,
-			function(value) ns.SetTargetTab(clubId, value) end,
+		root:CreateCheckbox(tab.name,
+			function(value) return ns.GetTargetTabs(key)[value.index] == true end,
+			function(value) ns.ToggleTargetTab(key, value) end,
 			tab)
 	end
 end
 
 local function UpdateDelayEnabled(row)
-	local enabled = ns.Get(row.clubId, "enabled")
+	local enabled = ns.Get(row.channelKey, "enabled")
 	row.delay:SetEnabled(enabled)
 	row.delay:SetAlpha(enabled and 1 or 0.5)
 end
@@ -80,7 +80,7 @@ local function CreateRow(index)
 	row.check:SetSize(26, 26)
 	row.check:SetPoint("LEFT", CHECK_X + 22, 0)
 	row.check:SetScript("OnClick", function(check)
-		ns.Set(row.clubId, "enabled", check:GetChecked() and true or false)
+		ns.Set(row.channelKey, "enabled", check:GetChecked() and true or false)
 		UpdateDelayEnabled(row)
 	end)
 
@@ -88,9 +88,9 @@ local function CreateRow(index)
 	row.delay:SetPoint("LEFT", DELAY_X, 0)
 	row.delay:SetWidth(DELAY_WIDTH)
 
-	row.tab = CreateFrame("DropdownButton", nil, row, "WowStyle1DropdownTemplate")
-	row.tab:SetPoint("LEFT", TAB_X, 0)
-	row.tab:SetWidth(TAB_WIDTH)
+	row.tabs = CreateFrame("DropdownButton", nil, row, "WowStyle1DropdownTemplate")
+	row.tabs:SetPoint("LEFT", TAB_X, 0)
+	row.tabs:SetWidth(TAB_WIDTH)
 
 	return row
 end
@@ -98,23 +98,23 @@ end
 local rows = {}
 
 local function Refresh()
-	local communities, ready = ns.GetCommunities()
+	local channels, ready = ns.GetChannels()
 
-	for index, community in ipairs(communities) do
+	for index, channel in ipairs(channels) do
 		local row = rows[index] or CreateRow(index)
 		rows[index] = row
-		row.clubId = community.clubId
-		row.name:SetText(community.name)
-		row.check:SetChecked(ns.Get(community.clubId, "enabled"))
+		row.channelKey = channel.key
+		row.name:SetText(channel.name)
+		row.check:SetChecked(ns.Get(channel.key, "enabled"))
 		row.delay:SetupMenu(GenerateDelayMenu)
-		row.tab:SetupMenu(GenerateTabMenu)
+		row.tabs:SetupMenu(GenerateTabMenu)
 		UpdateDelayEnabled(row)
 		row:Show()
 	end
-	for index = #communities + 1, #rows do
+	for index = #channels + 1, #rows do
 		rows[index]:Hide()
 	end
-	list:SetHeight(math.max(1, #communities * ROW_HEIGHT))
+	list:SetHeight(math.max(1, #channels * ROW_HEIGHT))
 
 	if ns.IsLocked() then
 		status:SetText("The game hides community info during this encounter. Reopen this page afterwards.")
@@ -123,7 +123,7 @@ local function Refresh()
 	else
 		status:SetText("You are not in any communities.")
 	end
-	status:SetShown(#communities == 0)
+	status:SetShown(#channels == 0)
 end
 
 panel:SetScript("OnShow", Refresh)
@@ -132,7 +132,8 @@ panel:SetScript("OnEvent", function()
 		Refresh()
 	end
 end)
-for _, event in ipairs({ "INITIAL_CLUBS_LOADED", "CLUB_ADDED", "CLUB_REMOVED", "CLUB_UPDATED" }) do
+for _, event in ipairs({ "INITIAL_CLUBS_LOADED", "CLUB_ADDED", "CLUB_REMOVED", "CLUB_UPDATED",
+	"CLUB_STREAMS_LOADED", "CLUB_STREAM_ADDED", "CLUB_STREAM_REMOVED", "CLUB_STREAM_UPDATED" }) do
 	panel:RegisterEvent(event)
 end
 
@@ -140,7 +141,11 @@ local category = Settings.RegisterCanvasLayoutCategory(panel, "jimmys-chatfix")
 Settings.RegisterAddOnCategory(category)
 
 SLASH_JIMMYSCHATFIX1 = "/jcf"
-SlashCmdList.JIMMYSCHATFIX = function()
+SlashCmdList.JIMMYSCHATFIX = function(message)
+	if strtrim(message):lower() == "status" then
+		ns.PrintStatus()
+		return
+	end
 	if InCombatLockdown() then
 		print(ns.NAME .. " options can't be opened in combat.")
 		return

@@ -50,7 +50,7 @@ test("load message, nothing enabled", function()
 end)
 
 test("reloads again after zoning", function()
-  boot({ communities = { ["506"] = { enabled = true } } })
+  boot({ channels={["Community:506:1"] = { enabled = true } } })
   fire("PLAYER_ENTERING_WORLD")
   advance(20)
   fire("PLAYER_ENTERING_WORLD")
@@ -61,7 +61,7 @@ test("reloads again after zoning", function()
 end)
 
 test("zoning during a delay restarts it", function()
-  boot({ communities = { ["506"] = { enabled = true, delay = 10 } } })
+  boot({ channels={["Community:506:1"] = { enabled = true, delay = 10 } } })
   fire("PLAYER_ENTERING_WORLD")
   advance(6)
   fire("PLAYER_ENTERING_WORLD")
@@ -73,7 +73,7 @@ end)
 test("moves from General+Combat Log to custom tab, delay 0, keeps color", function()
   joined={"x","Community:506:1"}
   saved={[1]={"Community:506:1"},[2]={"Community:506:1"}}
-  boot({communities={["506"]={enabled=true,tab="Community"}}})
+  boot({channels={["Community:506:1"]={enabled=true,tabs={["Community"]=true}}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(60)
   eq(#out,3)
@@ -85,7 +85,7 @@ test("moves from General+Combat Log to custom tab, delay 0, keeps color", functi
 end)
 
 test("delays: done message after the slowest", function()
-  boot({communities={["506"]={enabled=true,delay=15},["7"]={enabled=true,delay=5}}})
+  boot({channels={["Community:506:1"]={enabled=true,delay=15},["Community:7:1"]={enabled=true,delay=5}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(4)
   eq(where("Community:7:1"),"")
@@ -99,20 +99,54 @@ test("delays: done message after the slowest", function()
   eq(colorCalls,1)
 end)
 
-test("multiple shown streams kept, missing tab falls back to General", function()
+test("only selected channels move, missing tab falls back to General", function()
   joined={"Community:506:1","Community:506:2"}
   saved={[4]={"Community:506:2"},[5]={"Community:506:1"}}
-  boot({communities={["506"]={enabled=true,tab="Gone"}}})
+  boot({channels={["Community:506:1"]={enabled=true,tabs={Gone=true}}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(1)
   eq(where("Community:506:1"),"1")
-  eq(where("Community:506:2"),"1")
+  eq(where("Community:506:2"),"4")
+end)
+
+test("registers in several tabs", function()
+  joined={"Community:506:2"}
+  saved={[2]={"Community:506:2"}}
+  boot({channels={["Community:506:2"]={enabled=true,tabs={["@general"]=true,Loot=true,Gone=true}}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(1)
+  eq(where("Community:506:2"),"1,5")
+  eq(out[3],"0|All selected channels have been reloaded")
+end)
+
+test("settings from v0.0.2 move to the General channel", function()
+  boot({communities={["506"]={enabled=true,delay=5,tab="Loot"}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(5)
+  eq(where("Community:506:1"),"5")
+  eq(out[3],"5|All selected channels have been reloaded")
+  eq(next(JimmysChatfixDB.communities),nil)
+end)
+
+test("status command", function()
+  boot({channels={["Community:506:3"]={enabled=true},["Community:506:1"]={enabled=true},["Community:7:1"]={enabled=false}}})
+  SlashCmdList.JIMMYSCHATFIX(" Status ")
+  eq(table.concat(out,"\n"),"0|the following chat channels are configured to automatically reregister:\n0| - ZED - General\n0| - ZED - Loot")
+  eq(opened,nil)
+  out={}
+  JimmysChatfixDB.channels={}
+  SlashCmdList.JIMMYSCHATFIX("status")
+  eq(out[1],"0|No Channels Set to Reload")
+  out={}
+  locked=true
+  SlashCmdList.JIMMYSCHATFIX("status")
+  assert(out[1]:find("can't read your communities"))
 end)
 
 test("window lost it in UI only (the bug)", function()
   joined={"Community:506:1"}
   saved={[1]={"Community:506:1"}}
-  boot({communities={["506"]={enabled=true}}})
+  boot({channels={["Community:506:1"]={enabled=true}}})
   ChatFrame1.shown["Community:506:1"]=nil
   fire("PLAYER_ENTERING_WORLD")
   advance(1)
@@ -122,7 +156,7 @@ end)
 test("clubs load late", function()
   local c=clubs
   clubs={}
-  boot({communities={["506"]={enabled=true}}})
+  boot({channels={["Community:506:1"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(3)
   eq(#out,1)
@@ -133,7 +167,7 @@ test("clubs load late", function()
 end)
 
 test("enabled community not on this character", function()
-  boot({communities={["999"]={enabled=true}}})
+  boot({channels={["Community:999:1"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(60)
   eq(out[2],"0|No Channels Set to Reload")
@@ -143,16 +177,16 @@ end)
 test("join slow then ok; join never leaves tabs alone and reports", function()
   joinWorks=false
   saved={[4]={"Community:506:1"}}
-  boot({communities={["506"]={enabled=true}}})
+  boot({channels={["Community:506:1"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(60)
-  eq(out[3],"14||cffa335eejimmys-chatfix|r could not reload: Zed Friends")
+  eq(out[3],"14||cffa335eejimmys-chatfix|r could not reload: ZED - General")
   eq(where("Community:506:1"),"4")
 end)
 
 test("join succeeds on retry", function()
   joinWorks=false
-  boot({communities={["506"]={enabled=true}}})
+  boot({channels={["Community:506:1"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(2)
   joinWorks=true
@@ -163,7 +197,7 @@ end)
 
 test("encounter lockdown waits", function()
   locked=true
-  boot({communities={["506"]={enabled=true}}})
+  boot({channels={["Community:506:1"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(101)
   eq(#out,1)
@@ -176,35 +210,39 @@ test("options page and slash command", function()
   boot(nil)
   panel:Show()
   panel.scripts.OnShow(panel)
-  local rows={} for _,w in ipairs(created) do if w.clubId then rows[#rows+1]=w end end
-  eq(#rows,2)
-  eq(rows[1].name.text,"Alpha")
-  eq(rows[2].name.text,"Zed Friends")
+  local rows={} for _,w in ipairs(created) do if w.channelKey then rows[#rows+1]=w end end
+  local names={} for i,w in ipairs(rows) do names[i]=w.name.text end
+  eq(table.concat(names,", "),"Alpha - General, ZED - General, ZED - Loot, ZED - Raids")
   local r=rows[2]
   eq(r.delay.enabled,false)
-  eq(r.tab.enabled,true)
+  eq(r.tabs.enabled,true)
   eq(r.check.checked,false)
   local t={} for _,i in ipairs(r.delay.items) do t[#t+1]=i.t..(i.is() and "*" or "") end eq(table.concat(t," "),"0* 5 10 15")
-  t={} for _,i in ipairs(r.tab.items) do t[#t+1]=i.t..(i.is() and "*" or "") end eq(table.concat(t," "),"General* Community Loot")
+  t={} for _,i in ipairs(r.tabs.items) do t[#t+1]=i.t..(i.is() and "*" or "") end eq(table.concat(t," "),"General* Community Loot")
   r.check.checked=true
   r.check.scripts.OnClick(r.check)
   eq(r.delay.enabled,true)
   r.delay.items[3].set()
-  r.tab.items[2].set()
-  eq(JimmysChatfixDB.communities["506"].delay,10)
-  eq(JimmysChatfixDB.communities["506"].tab,"Community")
-  eq(r.tab.items[2].is(),true)
-  eq(r.tab.items[1].is(),false)
-  r.tab.items[1].set()
-  eq(r.tab.items[1].is(),true)
+  local function checked() local n={} for _,i in ipairs(r.tabs.items) do if i.is() then n[#n+1]=i.t end end return table.concat(n,",") end
+  eq(JimmysChatfixDB.channels["Community:506:1"].delay,10)
+  r.tabs.items[2].set()
+  eq(checked(),"General,Community")
+  r.tabs.items[3].set()
+  r.tabs.items[1].set()
+  eq(checked(),"Community,Loot")
+  r.tabs.items[2].set()
+  r.tabs.items[3].set()
+  eq(checked(),"General")
+  r.tabs.items[1].set()
+  eq(checked(),"General")
   r.check.checked=false
   r.check.scripts.OnClick(r.check)
   eq(r.delay.enabled,false)
-  SlashCmdList.JIMMYSCHATFIX()
+  SlashCmdList.JIMMYSCHATFIX("")
   eq(opened,42)
   opened=nil
   combat=true
-  SlashCmdList.JIMMYSCHATFIX()
+  SlashCmdList.JIMMYSCHATFIX("")
   eq(opened,nil)
 end)
 

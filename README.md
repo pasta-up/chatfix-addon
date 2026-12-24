@@ -10,8 +10,10 @@ A WoW Forever addon that reloads selected Battle.net communities in chat for you
 
 ## Use
 
-1. Type `/jcf`, or open **Options > AddOns > jimmys-chatfix**.
-2. Tick **Auto-Reload** next to each community you want reloaded.
-3. Optionally pick a **Delay** (0, 5, 10 or 15 seconds) and a **Chat Tab** (General by default).
+1. Type `/jcf`, or open **Options > AddOns > jimmys-chatfix**. Every channel of every community you're in is listed.
+2. Tick **Auto-Reload** next to each channel you want reloaded.
+3. Optionally pick a **Delay** (0, 5, 10 or 15 seconds) and one or more **Chat Tabs** (General by default).
 
-Selected communities reload after every loading screen: login, `/reload` and zoning. Each one ends up only in the tab you chose.
+Type `/jcf status` to list the channels set to reload.
+
+Selected channels reload after every loading screen: login, `/reload` and zoning. Each one ends up only in the tabs you chose.

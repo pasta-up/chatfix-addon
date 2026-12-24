@@ -32,8 +32,12 @@ FCF_IsChatWindowIndexActive = function(i) return names[i]~=nil end
 FCF_GetChatWindowInfo = function(i) return names[i] or "" end
 C_ChatInfo = { InChatMessagingLockdown=function() return locked end, GetNumActiveChannels=function() return #joined end }
 clubs = {
- {clubId="1",name="My Guild",clubType=2},{clubId="506",name="Zed Friends",clubType=0},{clubId="7",name="Alpha",clubType=1} }
-streams = { ["506"]={{streamId="1",streamType=0},{streamId="2",streamType=4}}, ["7"]={{streamId="1",streamType=0}}, ["1"]={} }
+ {clubId="1",name="My Guild",clubType=2},{clubId="506",name="Zed Friends",shortName="ZED",clubType=0},{clubId="7",name="Alpha",clubType=1} }
+streams = {
+  ["506"] = { {streamId="2",streamType=4,name="Raids"}, {streamId="1",streamType=0,name="General"}, {streamId="3",streamType=4,name="Loot"} },
+  ["7"] = { {streamId="1",streamType=0,name="General"} }, ["1"] = {},
+}
+strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 C_Club = { GetSubscribedClubs=function() assert(not locked); return clubs end, GetStreams=function(id) return streams[id] end,
  AddClubStreamChatChannel=function(c,s) local n=ChatFrameUtil.GetCommunitiesChannelName(c,s); if joinWorks and GetChannelName(n)==0 then joined[#joined+1]=n end end }
 -- widgets
@@ -58,7 +62,11 @@ function W:GetChecked() return self.checked end
 function W:GetParent() return self.parent end
 function W:SetHeight(h) self.h=h end
 function W:CreateFontString() return widget("fs") end
-function W:SetupMenu(g) self.items={}; g(self,{CreateRadio=function(_,t,is,set,d) table.insert(self.items,{t=t,is=function() return is(d) end,set=function() set(d) end}) end}) end
+function W:SetupMenu(g)
+  self.items = {}
+  local function add(_, t, is, set, d) table.insert(self.items, { t = t, is = function() return is(d) end, set = function() set(d) end }) end
+  g(self, { CreateRadio = add, CreateCheckbox = add })
+end
 CreateFrame = function(k,_,p) local w=widget(k); w.parent=p; return w end
 Settings = { RegisterCanvasLayoutCategory=function(f,n) panel=f; return {GetID=function() return 42 end} end, RegisterAddOnCategory=function() end, OpenToCategory=function(id) opened=id end }
 SlashCmdList = {}
