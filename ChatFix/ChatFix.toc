@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Chat-Fix
-## Notes: Re-registers your community channels in the chat tab you choose whenever the UI loads. /chatfix
+## Notes: Reloads selected Battle.net communities in chat for you, due to a bug I keep seeing where the community chat does not show up in in-game chat. Type /chatfix to manage.
 ## Author: pasta-up
-## Version: 1.0.0
+## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Letter_15
 ## SavedVariables: ChatFixDB
 

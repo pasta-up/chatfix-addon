@@ -1,0 +1,214 @@
+-- Loads the addon the way the game does (from its TOC) against tests/mock.lua.
+-- Run from the repo root: lua5.1 tests/run.lua
+local report, failures = print, 0
+
+local function read(path)
+  local file = assert(io.open(path, "rb"), "missing file: " .. path)
+  local text = file:read("*a")
+  file:close()
+  return text
+end
+
+local function run(path, ...)
+  return assert((loadstring or load)(read(path), "@" .. path))(...)
+end
+
+local toc = read("ChatFix/ChatFix.toc")
+
+local function boot(db)
+  ChatFixDB = db
+  setup()
+  local ns = {}
+  for line in toc:gmatch("[^\r\n]+") do
+    if not line:match("^%s*#") and line:match("%S") then
+      run("ChatFix/" .. line:gsub("\\", "/"), "ChatFix", ns)
+    end
+  end
+  fire("ADDON_LOADED", "ChatFix")
+end
+
+local function test(name, body)
+  run("tests/mock.lua")
+  local ok, err = pcall(body)
+  report((ok and "PASS " or "FAIL ") .. name .. (ok and "" or ": " .. tostring(err)))
+  if not ok then failures = failures + 1 end
+end
+
+test("TOC metadata", function()
+  assert(toc:match("## Interface: 16001"), "Interface must be 16001")
+  assert(toc:match("## SavedVariables: ChatFixDB"), "SavedVariables missing")
+  assert(toc:match("## Version: %S+"), "Version missing")
+end)
+
+test("load message, nothing enabled", function()
+  boot(nil)
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(#out, 2)
+  eq(out[1], "0||cffa335eeChat-Fix|r Addon Loaded... type /chatfix to manage addon")
+  eq(out[2], "0|No Channels Set to Reload")
+end)
+
+test("reloads again after zoning", function()
+  boot({ communities = { ["506"] = { enabled = true } } })
+  fire("PLAYER_ENTERING_WORLD")
+  advance(20)
+  fire("PLAYER_ENTERING_WORLD")
+  advance(40)
+  eq(#out, 6)
+  eq(out[6], "20|All selected channels have been reloaded")
+  eq(where("Community:506:1"), "1")
+end)
+
+test("zoning during a delay restarts it", function()
+  boot({ communities = { ["506"] = { enabled = true, delay = 10 } } })
+  fire("PLAYER_ENTERING_WORLD")
+  advance(6)
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(#out, 5)
+  eq(out[5], "16|All selected channels have been reloaded")
+end)
+
+test("moves from General+Combat Log to custom tab, delay 0, keeps color", function()
+  joined={"x","Community:506:1"}
+  saved={[1]={"Community:506:1"},[2]={"Community:506:1"}}
+  boot({communities={["506"]={enabled=true,tab="Community"}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(#out,3)
+  eq(out[2],"0|Selected channels reloading according to delay setting...")
+  eq(out[3],"0|All selected channels have been reloaded")
+  eq(where("Community:506:1"),"4")
+  eq(where("Community:506:2"),"")
+  eq(colorCalls,0)
+end)
+
+test("delays: done message after the slowest", function()
+  boot({communities={["506"]={enabled=true,delay=15},["7"]={enabled=true,delay=5}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(4)
+  eq(where("Community:7:1"),"")
+  advance(5)
+  eq(where("Community:7:1"),"1")
+  eq(where("Community:506:1"),"")
+  advance(14)
+  eq(#out,2)
+  advance(15)
+  eq(out[3],"15|All selected channels have been reloaded")
+  eq(colorCalls,1)
+end)
+
+test("multiple shown streams kept, missing tab falls back to General", function()
+  joined={"Community:506:1","Community:506:2"}
+  saved={[4]={"Community:506:2"},[5]={"Community:506:1"}}
+  boot({communities={["506"]={enabled=true,tab="Gone"}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(1)
+  eq(where("Community:506:1"),"1")
+  eq(where("Community:506:2"),"1")
+end)
+
+test("window lost it in UI only (the bug)", function()
+  joined={"Community:506:1"}
+  saved={[1]={"Community:506:1"}}
+  boot({communities={["506"]={enabled=true}}})
+  ChatFrame1.shown["Community:506:1"]=nil
+  fire("PLAYER_ENTERING_WORLD")
+  advance(1)
+  eq(where("Community:506:1"),"1")
+end)
+
+test("clubs load late", function()
+  local c=clubs
+  clubs={}
+  boot({communities={["506"]={enabled=true}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(3)
+  eq(#out,1)
+  clubs=c
+  fire("INITIAL_CLUBS_LOADED")
+  advance(5)
+  eq(out[3],"4|All selected channels have been reloaded")
+end)
+
+test("enabled community not on this character", function()
+  boot({communities={["999"]={enabled=true}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(out[2],"0|No Channels Set to Reload")
+  eq(#out,2)
+end)
+
+test("join slow then ok; join never leaves tabs alone and reports", function()
+  joinWorks=false
+  saved={[4]={"Community:506:1"}}
+  boot({communities={["506"]={enabled=true}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(out[3],"14||cffa335eeChat-Fix|r could not reload: Zed Friends")
+  eq(where("Community:506:1"),"4")
+end)
+
+test("join succeeds on retry", function()
+  joinWorks=false
+  boot({communities={["506"]={enabled=true}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(2)
+  joinWorks=true
+  advance(9)
+  eq(out[3],"3|All selected channels have been reloaded")
+  eq(where("Community:506:1"),"1")
+end)
+
+test("encounter lockdown waits", function()
+  locked=true
+  boot({communities={["506"]={enabled=true}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(101)
+  eq(#out,1)
+  locked=false
+  advance(110)
+  eq(out[3],"102|All selected channels have been reloaded")
+end)
+
+test("options page and slash command", function()
+  boot(nil)
+  panel:Show()
+  panel.scripts.OnShow(panel)
+  local rows={} for _,w in ipairs(created) do if w.clubId then rows[#rows+1]=w end end
+  eq(#rows,2)
+  eq(rows[1].name.text,"Alpha")
+  eq(rows[2].name.text,"Zed Friends")
+  local r=rows[2]
+  eq(r.delay.enabled,false)
+  eq(r.tab.enabled,true)
+  eq(r.check.checked,false)
+  local t={} for _,i in ipairs(r.delay.items) do t[#t+1]=i.t..(i.is() and "*" or "") end eq(table.concat(t," "),"0* 5 10 15")
+  t={} for _,i in ipairs(r.tab.items) do t[#t+1]=i.t..(i.is() and "*" or "") end eq(table.concat(t," "),"General* Community Loot")
+  r.check.checked=true
+  r.check.scripts.OnClick(r.check)
+  eq(r.delay.enabled,true)
+  r.delay.items[3].set()
+  r.tab.items[2].set()
+  eq(ChatFixDB.communities["506"].delay,10)
+  eq(ChatFixDB.communities["506"].tab,"Community")
+  eq(r.tab.items[2].is(),true)
+  eq(r.tab.items[1].is(),false)
+  r.tab.items[1].set()
+  eq(r.tab.items[1].is(),true)
+  r.check.checked=false
+  r.check.scripts.OnClick(r.check)
+  eq(r.delay.enabled,false)
+  SlashCmdList.CHATFIX()
+  eq(opened,42)
+  opened=nil
+  combat=true
+  SlashCmdList.CHATFIX()
+  eq(opened,nil)
+end)
+
+if failures > 0 then
+  report(failures .. " test(s) failed")
+  os.exit(1)
+end

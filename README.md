@@ -1,26 +1,17 @@
 # Chat-Fix
 
-A WoW Forever addon that un-registers and re-registers your community channels in chat every time the UI loads.
+A WoW Forever addon that reloads selected Battle.net communities in chat for you, due to a bug I keep seeing where the community chat does not show up in in-game chat.
 
 ## Install
 
-Copy the `ChatFix` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then restart the game.
+1. Download `ChatFix-vX.Y.Z.zip` from the [latest release](https://github.com/pasta-up/chat-fix/releases/latest).
+2. Extract the `ChatFix` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+3. Restart the game.
 
 ## Use
 
-Open **Options > AddOns > Chat-Fix**, or type `/chatfix`. Each community you belong to (guilds are left out) has:
+1. Type `/chatfix`, or open **Options > AddOns > Chat-Fix**.
+2. Tick **Auto-Reload** next to each community you want reloaded.
+3. Optionally pick a **Delay** (0, 5, 10 or 15 seconds) and a **Chat Tab** (General by default).
 
-| Setting | Default | What it does |
-|---|---|---|
-| Auto-Reload | Off | Reloads this community whenever the UI loads |
-| Delay (sec) | 0 | Seconds to wait after the UI loads: 0, 5, 10 or 15 |
-| Chat Tab | General | The tab the community is registered in |
-
-Changes apply the next time the UI loads (`/reload` or login).
-
-## Good to know
-
-- A reloaded community ends up only in the tab you chose; it is removed from any others.
-- If several channels of a community are in your chat, all of them are reloaded. If none are, its General channel is added.
-- Combat Log and Voice aren't offered as tabs, because the game doesn't allow community channels there.
-- Settings are shared by all your characters. A character without the chosen tab uses General. If you rename a tab, choose it again.
+Selected communities reload after every loading screen: login, `/reload` and zoning. Each one ends up only in the tab you chose.

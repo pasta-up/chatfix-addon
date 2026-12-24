@@ -7,6 +7,9 @@ local MAX_ATTEMPTS = 15 -- one per second, per community
 local DEFAULTS = { enabled = false, delay = 0 }
 
 local clubsLoaded = false
+local currentRun = 0 -- a new loading screen replaces any reload still in progress
+
+ns.NAME = "|cffa335eeChat-Fix|r"
 
 -- Settings are account-wide and keyed by club ID. `tab` is a chat tab name; nil means General.
 function ns.Get(clubId, key)
@@ -170,7 +173,7 @@ local function ReloadCommunity(community)
 	return done
 end
 
-local function ReloadAll(communities, startTime)
+local function ReloadAll(communities, startTime, run)
 	local pending = #communities
 	local failed = {}
 
@@ -185,13 +188,16 @@ local function ReloadAll(communities, startTime)
 		if #failed == 0 then
 			print("All selected channels have been reloaded")
 		else
-			print("Chat-Fix could not reload: " .. table.concat(failed, ", "))
+			print(ns.NAME .. " could not reload: " .. table.concat(failed, ", "))
 		end
 	end
 
 	for _, community in ipairs(communities) do
 		local attempts = 0
 		local function Attempt()
+			if run ~= currentRun then
+				return
+			end
 			if ns.IsLocked() then
 				C_Timer.After(2, Attempt)
 				return
@@ -212,7 +218,9 @@ local function ReloadAll(communities, startTime)
 end
 
 local function OnUILoaded()
-	print("Chat-Fix Addon Loaded...")
+	currentRun = currentRun + 1
+	local run = currentRun
+	print(ns.NAME .. " Addon Loaded... type /chatfix to manage addon")
 
 	local anyEnabled = false
 	for _, entry in pairs(ChatFixDB.communities) do
@@ -226,6 +234,9 @@ local function OnUILoaded()
 	local startTime = GetTime()
 	local waited = 0
 	local function WaitForClubs()
+		if run ~= currentRun then
+			return
+		end
 		if ns.IsLocked() then
 			C_Timer.After(2, WaitForClubs)
 			return
@@ -249,7 +260,7 @@ local function OnUILoaded()
 			return
 		end
 		print("Selected channels reloading according to delay setting...")
-		ReloadAll(selected, startTime)
+		ReloadAll(selected, startTime, run)
 	end
 	WaitForClubs()
 end
@@ -258,9 +269,9 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("INITIAL_CLUBS_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", function(_, event, ...)
+events:SetScript("OnEvent", function(_, event, addonName)
 	if event == "ADDON_LOADED" then
-		if ... == ADDON_NAME then
+		if addonName == ADDON_NAME then
 			ChatFixDB = ChatFixDB or {}
 			ChatFixDB.communities = ChatFixDB.communities or {}
 			events:UnregisterEvent("ADDON_LOADED")
@@ -268,9 +279,6 @@ events:SetScript("OnEvent", function(_, event, ...)
 	elseif event == "INITIAL_CLUBS_LOADED" then
 		clubsLoaded = true
 	elseif event == "PLAYER_ENTERING_WORLD" then
-		local isInitialLogin, isReloadingUi = ...
-		if isInitialLogin or isReloadingUi then -- not zone changes
-			OnUILoaded()
-		end
+		OnUILoaded() -- fires after every loading screen: login, /reload and zoning
 	end
 end)

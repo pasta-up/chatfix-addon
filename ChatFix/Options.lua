@@ -10,11 +10,13 @@ panel:Hide()
 
 local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 title:SetPoint("TOPLEFT", 7, -22)
-title:SetText("Chat-Fix")
+title:SetText(ns.NAME)
 
 local help = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 help:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
-help:SetText("Enabled communities are re-registered in the selected chat tab every time the UI loads.")
+help:SetWidth(600)
+help:SetJustifyH("LEFT")
+help:SetText("Reloads selected Battle.net communities in chat for you, due to a bug I keep seeing where the community chat does not show up in in-game chat.")
 
 local function CreateHeader(text, x)
 	local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -140,7 +142,7 @@ Settings.RegisterAddOnCategory(category)
 SLASH_CHATFIX1 = "/chatfix"
 SlashCmdList.CHATFIX = function()
 	if InCombatLockdown() then
-		print("Chat-Fix options can't be opened in combat.")
+		print(ns.NAME .. " options can't be opened in combat.")
 		return
 	end
 	Settings.OpenToCategory(category:GetID())
