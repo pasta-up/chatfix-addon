@@ -57,4 +57,4 @@ jobs:
           sed -i "s/@project-version@/$tag/" jimmys-chatfix/jimmys-chatfix.toc
           grep -qx "## Version: $tag" jimmys-chatfix/jimmys-chatfix.toc
           zip -qr "jimmys-chatfix-$tag.zip" jimmys-chatfix
-          gh release create "$tag" "jimmys-chatfix-$tag.zip" --target "$GITHUB_SHA" --title "jimmys-chatfix $tag" --generate-notes
+          gh release create "$tag" "jimmys-chatfix-$tag.zip" --target "$GITHUB_SHA" --title "$tag" --generate-notes
