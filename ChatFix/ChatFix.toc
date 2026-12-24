@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Chat-Fix
+## Notes: Re-registers your community channels in the chat tab you choose whenever the UI loads. /chatfix
+## Author: pasta-up
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Letter_15
+## SavedVariables: ChatFixDB
+
+Core.lua
+Options.lua
