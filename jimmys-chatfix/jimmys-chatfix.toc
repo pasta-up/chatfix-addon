@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: jimmys-chatfix
+## Notes: Reloads selected Battle.net communities in chat for you, due to a bug I keep seeing where the community chat does not show up in in-game chat. Type /jcf to manage.
+## Author: pasta-up
+## Version: @project-version@
+## IconTexture: Interface\Icons\INV_Letter_15
+## SavedVariables: JimmysChatfixDB
+
+Core.lua
+Options.lua

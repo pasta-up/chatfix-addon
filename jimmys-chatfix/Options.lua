@@ -136,11 +136,11 @@ for _, event in ipairs({ "INITIAL_CLUBS_LOADED", "CLUB_ADDED", "CLUB_REMOVED", "
 	panel:RegisterEvent(event)
 end
 
-local category = Settings.RegisterCanvasLayoutCategory(panel, "Chat-Fix")
+local category = Settings.RegisterCanvasLayoutCategory(panel, "jimmys-chatfix")
 Settings.RegisterAddOnCategory(category)
 
-SLASH_CHATFIX1 = "/chatfix"
-SlashCmdList.CHATFIX = function()
+SLASH_JIMMYSCHATFIX1 = "/jcf"
+SlashCmdList.JIMMYSCHATFIX = function()
 	if InCombatLockdown() then
 		print(ns.NAME .. " options can't be opened in combat.")
 		return

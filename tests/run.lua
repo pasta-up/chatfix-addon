@@ -13,18 +13,18 @@ local function run(path, ...)
   return assert((loadstring or load)(read(path), "@" .. path))(...)
 end
 
-local toc = read("ChatFix/ChatFix.toc")
+local toc = read("jimmys-chatfix/jimmys-chatfix.toc")
 
 local function boot(db)
-  ChatFixDB = db
+  JimmysChatfixDB = db
   setup()
   local ns = {}
   for line in toc:gmatch("[^\r\n]+") do
     if not line:match("^%s*#") and line:match("%S") then
-      run("ChatFix/" .. line:gsub("\\", "/"), "ChatFix", ns)
+      run("jimmys-chatfix/" .. line:gsub("\\", "/"), "jimmys-chatfix", ns)
     end
   end
-  fire("ADDON_LOADED", "ChatFix")
+  fire("ADDON_LOADED", "jimmys-chatfix")
 end
 
 local function test(name, body)
@@ -36,7 +36,7 @@ end
 
 test("TOC metadata", function()
   assert(toc:match("## Interface: 16001"), "Interface must be 16001")
-  assert(toc:match("## SavedVariables: ChatFixDB"), "SavedVariables missing")
+  assert(toc:match("## SavedVariables: JimmysChatfixDB"), "SavedVariables missing")
   assert(toc:match("## Version: %S+"), "Version missing")
 end)
 
@@ -45,7 +45,7 @@ test("load message, nothing enabled", function()
   fire("PLAYER_ENTERING_WORLD")
   advance(60)
   eq(#out, 2)
-  eq(out[1], "0||cffa335eeChat-Fix|r Addon Loaded... type /chatfix to manage addon")
+  eq(out[1], "0||cffa335eejimmys-chatfix|r Addon Loaded... type /jcf to manage addon")
   eq(out[2], "0|No Channels Set to Reload")
 end)
 
@@ -146,7 +146,7 @@ test("join slow then ok; join never leaves tabs alone and reports", function()
   boot({communities={["506"]={enabled=true}}})
   fire("PLAYER_ENTERING_WORLD")
   advance(60)
-  eq(out[3],"14||cffa335eeChat-Fix|r could not reload: Zed Friends")
+  eq(out[3],"14||cffa335eejimmys-chatfix|r could not reload: Zed Friends")
   eq(where("Community:506:1"),"4")
 end)
 
@@ -191,8 +191,8 @@ test("options page and slash command", function()
   eq(r.delay.enabled,true)
   r.delay.items[3].set()
   r.tab.items[2].set()
-  eq(ChatFixDB.communities["506"].delay,10)
-  eq(ChatFixDB.communities["506"].tab,"Community")
+  eq(JimmysChatfixDB.communities["506"].delay,10)
+  eq(JimmysChatfixDB.communities["506"].tab,"Community")
   eq(r.tab.items[2].is(),true)
   eq(r.tab.items[1].is(),false)
   r.tab.items[1].set()
@@ -200,11 +200,11 @@ test("options page and slash command", function()
   r.check.checked=false
   r.check.scripts.OnClick(r.check)
   eq(r.delay.enabled,false)
-  SlashCmdList.CHATFIX()
+  SlashCmdList.JIMMYSCHATFIX()
   eq(opened,42)
   opened=nil
   combat=true
-  SlashCmdList.CHATFIX()
+  SlashCmdList.JIMMYSCHATFIX()
   eq(opened,nil)
 end)
 

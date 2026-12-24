@@ -1,4 +1,4 @@
-# Check that the addon loads; on main, release it if the ChatFix folder changed since the last tag.
+# Check that the addon loads; on main, release it if the jimmys-chatfix folder changed since the last tag.
 name: Validate and release
 
 on:
@@ -24,7 +24,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
 
       - name: Check Lua syntax
-        run: find ChatFix tests -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+        run: find jimmys-chatfix tests -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Load and test the addon
         run: lua5.1 tests/run.lua
@@ -47,14 +47,14 @@ jobs:
           latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
           if [ -z "$latest" ]; then
             tag=v0.0.1
-          elif git diff --quiet "$latest" HEAD -- ChatFix; then
-            echo "ChatFix is unchanged since $latest; nothing to release."
+          elif git diff --quiet "$latest" HEAD -- jimmys-chatfix; then
+            echo "jimmys-chatfix is unchanged since $latest; nothing to release."
             exit 0
           else
             tag="${latest%.*}.$(( ${latest##*.} + 1 ))"
           fi
 
-          sed -i "s/@project-version@/$tag/" ChatFix/ChatFix.toc
-          grep -qx "## Version: $tag" ChatFix/ChatFix.toc
-          zip -qr "ChatFix-$tag.zip" ChatFix
-          gh release create "$tag" "ChatFix-$tag.zip" --target "$GITHUB_SHA" --title "Chat-Fix $tag" --generate-notes
+          sed -i "s/@project-version@/$tag/" jimmys-chatfix/jimmys-chatfix.toc
+          grep -qx "## Version: $tag" jimmys-chatfix/jimmys-chatfix.toc
+          zip -qr "jimmys-chatfix-$tag.zip" jimmys-chatfix
+          gh release create "$tag" "jimmys-chatfix-$tag.zip" --target "$GITHUB_SHA" --title "jimmys-chatfix $tag" --generate-notes

@@ -9,11 +9,11 @@ local DEFAULTS = { enabled = false, delay = 0 }
 local clubsLoaded = false
 local currentRun = 0 -- a new loading screen replaces any reload still in progress
 
-ns.NAME = "|cffa335eeChat-Fix|r"
+ns.NAME = "|cffa335eejimmys-chatfix|r"
 
 -- Settings are account-wide and keyed by club ID. `tab` is a chat tab name; nil means General.
 function ns.Get(clubId, key)
-	local entry = ChatFixDB.communities[tostring(clubId)]
+	local entry = JimmysChatfixDB.communities[tostring(clubId)]
 	if entry and entry[key] ~= nil then
 		return entry[key]
 	end
@@ -22,8 +22,8 @@ end
 
 function ns.Set(clubId, key, value)
 	local id = tostring(clubId)
-	ChatFixDB.communities[id] = ChatFixDB.communities[id] or {}
-	ChatFixDB.communities[id][key] = value
+	JimmysChatfixDB.communities[id] = JimmysChatfixDB.communities[id] or {}
+	JimmysChatfixDB.communities[id][key] = value
 end
 
 -- The game hides community data from addons during some encounters.
@@ -220,10 +220,10 @@ end
 local function OnUILoaded()
 	currentRun = currentRun + 1
 	local run = currentRun
-	print(ns.NAME .. " Addon Loaded... type /chatfix to manage addon")
+	print(ns.NAME .. " Addon Loaded... type /jcf to manage addon")
 
 	local anyEnabled = false
-	for _, entry in pairs(ChatFixDB.communities) do
+	for _, entry in pairs(JimmysChatfixDB.communities) do
 		anyEnabled = anyEnabled or entry.enabled
 	end
 	if not anyEnabled then
@@ -272,8 +272,8 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(_, event, addonName)
 	if event == "ADDON_LOADED" then
 		if addonName == ADDON_NAME then
-			ChatFixDB = ChatFixDB or {}
-			ChatFixDB.communities = ChatFixDB.communities or {}
+			JimmysChatfixDB = JimmysChatfixDB or {}
+			JimmysChatfixDB.communities = JimmysChatfixDB.communities or {}
 			events:UnregisterEvent("ADDON_LOADED")
 		end
 	elseif event == "INITIAL_CLUBS_LOADED" then
