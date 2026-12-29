@@ -1,6 +1,7 @@
 -- Minimal stand-in for the WoW client. Re-run before each test to reset all state.
 unpack = unpack or table.unpack
 out, now, timers, joined, saved, handlers = {}, 0, {}, {}, {}, {}
+savedGroups, groupCalls = nil, {}
 locked, joinWorks, colorCalls, combat, opened = false, true, 0, false, nil
 print = function(s) out[#out+1] = ("%d|%s"):format(now, s) end
 GetTime = function() return now end
@@ -16,12 +17,17 @@ function advance(limit)
 end
 Enum = { ClubType = { BattleNet=0, Character=1, Guild=2 }, ClubStreamType = { General=0, Other=4 } }
 Constants = { ChatFrameConstants = { MaxChatWindows=10, MaxChatChannels=20 } }
-GENERAL="General"; CHAT_NAME_TEMPLATE="Chat %d"
+GENERAL="General"; TRADE="Trade"; CHAT_NAME_TEMPLATE="Chat %d"
 BATTLENET_FONT_COLOR = { GetRGB=function() return 1,1,1 end }
-ChangeChatColor = function(c) assert(c, "nil channel"); colorCalls = colorCalls + 1 end
+ChatTypeInfo = {}
+for i = 1, 20 do ChatTypeInfo["CHANNEL" .. i] = { r = i, g = 0, b = 0 } end
+ChangeChatColor = function(c, r, g, b) assert(c, "nil channel"); local t = ChatTypeInfo[c]; t.r, t.g, t.b = r, g, b; colorCalls = colorCalls + 1 end
+zones = { ["General - Elwynn"] = 1, ["Trade - City"] = 2 }
+swapWorks, swaps = true, 0
+GetChannelList = function() local r = {} for i = 1, 20 do if joined[i] then r[#r+1] = i; r[#r+1] = joined[i]; r[#r+1] = false end end return unpack(r) end
 GetChannelName = function(k)
   if type(k)=="number" then if joined[k] then return k, joined[k] end return 0 end
-  for i,n in ipairs(joined) do if n==k then return i,n end end return 0
+  for i=1,20 do if joined[i]==k then return i,k end end return 0
 end
 names = { "", "Combat Log", "Voice", "Community", "Loot" }
 GetChatWindowChannels = function(i) local r={} for _,n in ipairs(saved[i] or {}) do r[#r+1]=n; r[#r+1]=0 end return unpack(r) end
@@ -30,7 +36,13 @@ RemoveChatWindowChannel = function(i,n) for k,v in ipairs(saved[i] or {}) do if 
 FCF_IsChatWindowIndexReserved = function(i) return i<=3 end
 FCF_IsChatWindowIndexActive = function(i) return names[i]~=nil end
 FCF_GetChatWindowInfo = function(i) return names[i] or "" end
-C_ChatInfo = { InChatMessagingLockdown=function() return locked end, GetNumActiveChannels=function() return #joined end }
+C_ChatInfo = { InChatMessagingLockdown=function() return locked end, GetNumActiveChannels=function() return #joined end,
+  GetChannelInfoFromIdentifier=function(n) return { zoneChannelID = zones[n] or 0 } end,
+  SwapChatChannelsByChannelIndex=function(a, b)
+    assert(not locked); swaps = swaps + 1
+    if swapWorks then joined[a], joined[b] = joined[b], joined[a] end
+    fire("CHANNEL_UI_UPDATE")
+  end }
 clubs = {
  {clubId="1",name="My Guild",clubType=2},{clubId="506",name="Zed Friends",shortName="ZED",clubType=0},{clubId="7",name="Alpha",clubType=1} }
 streams = {
@@ -39,7 +51,7 @@ streams = {
 }
 strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 C_Club = { GetSubscribedClubs=function() assert(not locked); return clubs end, GetStreams=function(id) return streams[id] end,
- AddClubStreamChatChannel=function(c,s) local n=ChatFrameUtil.GetCommunitiesChannelName(c,s); if joinWorks and GetChannelName(n)==0 then joined[#joined+1]=n end end }
+ AddClubStreamChatChannel=function(c,s) local n=ChatFrameUtil.GetCommunitiesChannelName(c,s); if joinWorks and GetChannelName(n)==0 then local i=1 while joined[i] do i=i+1 end joined[i]=n end end }
 -- widgets
 created = {}
 local W = {}
@@ -54,6 +66,8 @@ function W:UnregisterEvent(e) self.ev[e]=nil end
 function W:Hide() self.shown=false end
 function W:Show() self.shown=true end
 function W:SetShown(b) self.shown=b end
+function W:IsShown() return self.shown end
+function W:GetText() return self.text end
 function W:IsVisible() return self.shown end
 function W:SetText(t) self.text=t end
 function W:SetEnabled(b) self.enabled=b end
@@ -64,8 +78,12 @@ function W:SetHeight(h) self.h=h end
 function W:CreateFontString() return widget("fs") end
 function W:SetupMenu(g)
   self.items = {}
-  local function add(_, t, is, set, d) table.insert(self.items, { t = t, is = function() return is(d) end, set = function() set(d) end }) end
-  g(self, { CreateRadio = add, CreateCheckbox = add })
+  local function add(_, t, is, set, d) local item = { t = t, enabled = true, is = function() return is(d) end, set = function() set(d) end }
+    item.SetEnabled = function(_, b) item.enabled = b end
+    table.insert(self.items, item)
+    return item
+  end
+  g(self, { CreateRadio = add, CreateCheckbox = add, SetScrollMode = function() end })
 end
 CreateFrame = function(k,_,p) local w=widget(k); w.parent=p; return w end
 Settings = { RegisterCanvasLayoutCategory=function(f,n) panel=f; return {GetID=function() return 42 end} end, RegisterAddOnCategory=function() end, OpenToCategory=function(id) opened=id end }
@@ -74,6 +92,7 @@ InCombatLockdown = function() return combat end
 ChatFrameUtil = {
   GetCommunitiesChannelName = function(c, s) return "Community:" .. c .. ":" .. s end,
   CanAddChannel = function() return #joined < 20 end,
+  ResolveChannelName = function(n) return n end,
 }
 function ChatFrameUtil.GetCommunitiesChannel(c, s)
   local index = GetChannelName(ChatFrameUtil.GetCommunitiesChannelName(c, s))
@@ -84,7 +103,13 @@ function setup()
   for i = 1, 10 do
     local shown = {}
     for _, n in ipairs(saved[i] or {}) do shown[n] = true end
+    local groups = {}
+    for _, g in ipairs(savedGroups and savedGroups[i] or {}) do groups[#groups + 1] = g end
     _G["ChatFrame" .. i] = {
+      groups = groups,
+      ContainsMessageGroup = function(_, g) for _, v in pairs(groups) do if v == g then return true end end return false end,
+      AddMessageGroup = function(_, g) groupCalls[#groupCalls + 1] = "+" .. g; table.insert(groups, g) end,
+      RemoveMessageGroup = function(_, g) groupCalls[#groupCalls + 1] = "-" .. g; for k, v in pairs(groups) do if v == g then groups[k] = nil end end end,
       shown = shown,
       ContainsChannel = function(_, n) return shown[n] == true end,
       AddChannel = function(_, n) if AddChatWindowChannel(i, n) then shown[n] = true end end,
