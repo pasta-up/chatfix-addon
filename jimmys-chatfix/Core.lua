@@ -5,10 +5,26 @@ local GENERAL_KEY = "@general" -- saved in place of the tab name, which can be r
 local CLUBS_TIMEOUT = 30 -- seconds to wait for the community list after a UI load
 local MAX_ATTEMPTS = 15 -- one per second, per channel
 
+-- Everyday chats kept on the General tab. Guild and officer chat are deliberately left alone.
+local NORMAL_CHATS = {
+	"SAY", "EMOTE", "YELL", "WHISPER", "BN_WHISPER",
+	"PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING",
+	"INSTANCE_CHAT", "INSTANCE_CHAT_LEADER",
+}
+
+-- The game's own channels: only their number can be set. IDs are the same in every language.
+ns.ZONE_CHANNELS = {
+	{ key = "@zone:1", name = GENERAL, isZone = true },
+	{ key = "@zone:2", name = TRADE, isZone = true },
+}
+
 local DEFAULTS = { enabled = false, delay = 0 }
 
 local clubsLoaded = false
 local currentRun = 0 -- a new loading screen replaces any reload still in progress
+local numbersQueued = false
+local settledLayout -- the channel layout ApplyNumbers last finished with
+local numberWarnings = {}
 
 ns.NAME = "|cffa335eejimmys-chatfix|r"
 
@@ -158,6 +174,101 @@ function ns.ToggleTargetTab(channelKey, tab)
 	ns.Set(channelKey, "tabs", next(tabs) and tabs or nil)
 end
 
+-- Everything joined, including channels that are inactive here (such as Trade outside a city).
+local function GetLayout()
+	local slots, names, parts = {}, {}, {}
+	local list = { GetChannelList() } -- number1, name1, disabled1, number2, ...
+	for i = 1, #list, 3 do
+		local number, name = list[i], list[i + 1]
+		local info = C_ChatInfo.GetChannelInfoFromIdentifier(name)
+		local key = info and info.zoneChannelID > 0 and "@zone:" .. info.zoneChannelID or name
+		slots[key], names[key] = number, name
+		table.insert(parts, number .. "=" .. name)
+	end
+	return slots, names, table.concat(parts, "|")
+end
+
+local function SwapNumbers(first, second)
+	local firstType, secondType = "CHANNEL" .. first, "CHANNEL" .. second
+	local a, b = ChatTypeInfo[firstType], ChatTypeInfo[secondType]
+	local ar, ag, ab, br, bg, bb = a.r, a.g, a.b, b.r, b.g, b.b
+	C_ChatInfo.SwapChatChannelsByChannelIndex(first, second)
+	-- Colors belong to the number, so move them too. Writing to ChatTypeInfo directly would taint chat.
+	ChangeChatColor(firstType, br, bg, bb)
+	ChangeChatColor(secondType, ar, ag, ab)
+end
+
+local ApplyNumbers
+
+local function QueueNumbers(delay)
+	if not numbersQueued then
+		numbersQueued = true
+		C_Timer.After(delay, ApplyNumbers)
+	end
+end
+
+-- Moves each joined channel to its chosen number, swapping with whatever is there.
+function ApplyNumbers()
+	numbersQueued = false
+	if ns.IsLocked() then
+		QueueNumbers(2)
+		return
+	end
+
+	local slots, names, layout = GetLayout()
+	if layout == settledLayout then
+		return -- our own swaps fire CHANNEL_UI_UPDATE too
+	end
+	for key, entry in pairs(JimmysChatfixDB.channels) do
+		local number = entry.number
+		if number and slots[key] and slots[key] ~= number then
+			SwapNumbers(slots[key], number)
+			slots, names, layout = GetLayout()
+			if slots[key] ~= number and numberWarnings[key] ~= number then
+				numberWarnings[key] = number
+				local name = names[key] and ChatFrameUtil.ResolveChannelName(names[key]) or key
+				print(ns.NAME .. " could not move " .. name .. " to channel number " .. number)
+			end
+		end
+	end
+	settledLayout = layout
+end
+
+-- A number belongs to one channel only, so it is taken from any other channel. nil means automatic.
+function ns.SetNumber(channelKey, number)
+	for key, entry in pairs(JimmysChatfixDB.channels) do
+		if number and key ~= channelKey and entry.number == number then
+			entry.number = nil
+		end
+	end
+	ns.Set(channelKey, "number", number)
+	settledLayout = nil
+	numberWarnings[channelKey] = nil
+	QueueNumbers(0)
+end
+
+-- The key of the channel that has this number, if any.
+function ns.GetNumberOwner(number)
+	for key, entry in pairs(JimmysChatfixDB.channels) do
+		if entry.number == number then
+			return key
+		end
+	end
+end
+
+local function RegisterNormalChats(onlyMissing)
+	local window = _G["ChatFrame" .. GENERAL_TAB]
+	for _, group in ipairs(NORMAL_CHATS) do
+		local present = window:ContainsMessageGroup(group)
+		if not (present and onlyMissing) then
+			if present then
+				window:RemoveMessageGroup(group) -- AddMessageGroup doesn't check for duplicates
+			end
+			window:AddMessageGroup(group)
+		end
+	end
+end
+
 local function WindowHasChannel(index, channelName)
 	if _G["ChatFrame" .. index]:ContainsChannel(channelName) then
 		return true
@@ -204,6 +315,7 @@ local function ReloadChannel(channel)
 		window:AddChannel(channel.key)
 		done = window:ContainsChannel(channel.key) and done
 	end
+	QueueNumbers(0)
 	return done
 end
 
@@ -255,6 +367,9 @@ local function OnUILoaded()
 	currentRun = currentRun + 1
 	local run = currentRun
 	print(ns.NAME .. " Addon Loaded... type /jcf to manage addon")
+	RegisterNormalChats()
+	settledLayout = nil
+	QueueNumbers(1)
 
 	local anyEnabled = false
 	for _, saved in ipairs({ JimmysChatfixDB.channels, JimmysChatfixDB.communities or {} }) do
@@ -313,6 +428,8 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("INITIAL_CLUBS_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("CHANNEL_UI_UPDATE")
+events:RegisterEvent("UPDATE_CHAT_WINDOWS")
 events:SetScript("OnEvent", function(_, event, addonName)
 	if event == "ADDON_LOADED" then
 		if addonName == ADDON_NAME then
@@ -324,5 +441,12 @@ events:SetScript("OnEvent", function(_, event, addonName)
 		clubsLoaded = true
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		OnUILoaded() -- fires after every loading screen: login, /reload and zoning
+	elseif event == "CHANNEL_UI_UPDATE" then
+		if JimmysChatfixDB then
+			QueueNumbers(1) -- a channel was joined, left or moved, such as Trade on entering a city
+		end
+	elseif event == "UPDATE_CHAT_WINDOWS" then
+		-- The game just reset the tabs from its saved settings; run after the tabs handle this event.
+		C_Timer.After(0, function() RegisterNormalChats(true) end)
 	end
 end)

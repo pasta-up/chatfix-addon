@@ -212,8 +212,8 @@ test("options page and slash command", function()
   panel.scripts.OnShow(panel)
   local rows={} for _,w in ipairs(created) do if w.channelKey then rows[#rows+1]=w end end
   local names={} for i,w in ipairs(rows) do names[i]=w.name.text end
-  eq(table.concat(names,", "),"Alpha - General, ZED - General, ZED - Loot, ZED - Raids")
-  local r=rows[2]
+  eq(table.concat(names,", "),"General, Trade, Alpha - General, ZED - General, ZED - Loot, ZED - Raids")
+  local r=rows[4]
   eq(r.delay.enabled,false)
   eq(r.tabs.enabled,true)
   eq(r.check.checked,false)
@@ -244,6 +244,116 @@ test("options page and slash command", function()
   combat=true
   SlashCmdList.JIMMYSCHATFIX("")
   eq(opened,nil)
+end)
+
+local function layout()
+  local t={} for i=1,20 do if joined[i] then t[#t+1]=i.."="..joined[i] end end return table.concat(t," ")
+end
+
+test("channel numbers: swaps into place, moves colors, then stays put", function()
+  joined={"Community:506:1","General - Elwynn","Trade - City","Community:7:1"}
+  boot({channels={["@zone:1"]={number=1},["@zone:2"]={number=2},["Community:7:1"]={number=3},["Community:506:1"]={number=4}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(30)
+  eq(layout(),"1=General - Elwynn 2=Trade - City 3=Community:7:1 4=Community:506:1")
+  eq(ChatTypeInfo.CHANNEL1.r,2) eq(ChatTypeInfo.CHANNEL2.r,3) eq(ChatTypeInfo.CHANNEL3.r,4) eq(ChatTypeInfo.CHANNEL4.r,1)
+  eq(swaps,3)
+  eq(#out,2)
+  fire("CHANNEL_UI_UPDATE")
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(swaps,3)
+end)
+
+test("channel numbers: Trade joined later on foot, and empty slots", function()
+  joined={"General - Elwynn","Community:506:1"}
+  boot({channels={["@zone:2"]={number=2},["Community:506:1"]={number=5}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(5)
+  eq(layout(),"1=General - Elwynn 5=Community:506:1")
+  joined[3]="Trade - City"
+  fire("CHANNEL_UI_UPDATE")
+  advance(10)
+  eq(layout(),"1=General - Elwynn 2=Trade - City 5=Community:506:1")
+end)
+
+test("channel numbers: applied to a community that was just reloaded", function()
+  joined={"General - Elwynn"}
+  boot({channels={["Community:506:1"]={enabled=true,delay=5,number=1}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(10)
+  eq(layout(),"1=Community:506:1 2=General - Elwynn")
+  eq(where("Community:506:1"),"1")
+end)
+
+test("channel numbers: failure is reported once and doesn't loop", function()
+  joined={"General - Elwynn"}
+  swapWorks=false
+  boot({channels={["@zone:1"]={number=9}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(60)
+  eq(swaps,1)
+  fire("PLAYER_ENTERING_WORLD")
+  advance(120)
+  eq(swaps,2)
+  local n=0 for _,l in ipairs(out) do if l:find("could not move General %- Elwynn to channel number 9") then n=n+1 end end
+  eq(n,1)
+end)
+
+test("channel numbers: wait for lockdown to end", function()
+  joined={"Trade - City","General - Elwynn"}
+  locked=true
+  boot({channels={["@zone:1"]={number=1}}})
+  fire("PLAYER_ENTERING_WORLD")
+  advance(20)
+  eq(swaps,0)
+  locked=false
+  advance(25)
+  eq(layout(),"1=General - Elwynn 2=Trade - City")
+end)
+
+test("number menu: exclusive, zone rows only have a number", function()
+  joined={"General - Elwynn","Trade - City"}
+  boot({channels={["Community:999:1"]={number=7}}})
+  panel.scripts.OnShow(panel)
+  local rows={} for _,w in ipairs(created) do if w.channelKey then rows[#rows+1]=w end end
+  local general,trade,zed=rows[1],rows[2],rows[4]
+  eq(general.check.shown,false) eq(general.delay.shown,false) eq(general.tabs.shown,false)
+  eq(zed.check.shown,true)
+  eq(#general.number.items,21)
+  eq(general.number.items[1].is(),true)
+  general.number.items[3].set()
+  advance(1)
+  eq(layout(),"1=Trade - City 2=General - Elwynn")
+  panel.scripts.OnShow(panel)
+  eq(general.number.items[3].is(),true) eq(general.number.items[3].enabled,true)
+  eq(trade.number.items[3].enabled,false) eq(trade.number.items[3].t,"2 (General)")
+  eq(trade.number.items[8].enabled,true) -- its owner is a community you left
+  trade.number.items[8].set()
+  eq(JimmysChatfixDB.channels["Community:999:1"].number,nil)
+  eq(JimmysChatfixDB.channels["@zone:2"].number,7)
+  general.number.items[1].set()
+  eq(JimmysChatfixDB.channels["@zone:1"].number,nil)
+  locked=true
+  JimmysChatfixDB.channels["Community:506:1"]={number=4}
+  panel.scripts.OnShow(panel)
+  eq(general.number.items[5].enabled,false) eq(general.number.items[5].t,"4 (in use)")
+end)
+
+test("normal chats return to General without duplicates; guild untouched", function()
+  savedGroups={[1]={"SAY","GUILD","OFFICER","PARTY"},[4]={"RAID"}}
+  boot(nil)
+  local function count(i,g) local n=0 for _,v in pairs(_G["ChatFrame"..i].groups) do if v==g then n=n+1 end end return n end
+  fire("PLAYER_ENTERING_WORLD")
+  fire("PLAYER_ENTERING_WORLD")
+  for _,g in ipairs({"SAY","EMOTE","YELL","WHISPER","BN_WHISPER","PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER","GUILD","OFFICER"}) do eq(count(1,g),1) end
+  eq(count(4,"RAID"),1)
+  for _,c in ipairs(groupCalls) do assert(not c:find("GUILD") and not c:find("OFFICER"),c) end
+  ChatFrame1:RemoveMessageGroup("RAID")
+  groupCalls={}
+  fire("UPDATE_CHAT_WINDOWS")
+  advance(1)
+  eq(table.concat(groupCalls,","),"+RAID")
 end)
 
 if failures > 0 then
